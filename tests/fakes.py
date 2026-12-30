@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+
 from recordtools.hub import Entry, HubError
 
 COMMIT = "a" * 40
@@ -25,12 +29,22 @@ class FakeHub:
 
     def text(self, repo: str, commit: str, path: str) -> str:
         self.text_calls.append(path)
+        self.tree(repo, commit)
         value = self.repos[(repo, commit)].get(path)
         if value is None:
             raise HubError(f"hf://{repo}@{commit}/{path}: no such file")
         if isinstance(value, Large):
             raise HubError(f"hf://{repo}@{commit}/{path}: a large file, not fetched")
         return value
+
+
+def load_script(name: str):
+    """Import a script from ``scripts/``, which has no ``.py`` ending, as a module."""
+    path = Path(__file__).resolve().parent.parent / "scripts" / name
+    loader = importlib.machinery.SourceFileLoader("script_" + name.replace("-", "_"), str(path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
 
 
 class Large:
