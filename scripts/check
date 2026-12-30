@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Confirm that every record's references, files and hashes match the Hub.
+
+    uv run scripts/check [records]
+
+For each record: every reference's commit exists, the folder it names has safetensors
+weights, every file in `files` is there with that sha256, and the chat template claim
+holds. Across records: no id and no model twice, and the set is exactly the models of
+specification section 7. It reads file listings and small text files; no weights.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from recordtools import check  # noqa: E402
+from recordtools.hub import Hub  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("records", nargs="?", type=Path, default=ROOT / "records")
+    args = parser.parse_args()
+
+    records = check.load_records(args.records)
+    hub = Hub()
+    problems: list[str] = []
+    for record in records:
+        problems += [f"{record['id']}: {p}" for p in check.record_problems(record, hub)]
+    problems += check.duplicate_problems(records)
+    problems += check.section7_problems(records)
+    problems += check.zoo_metadata_problems(records, hub)
+
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    if problems:
+        print(f"check: {len(problems)} problems in {len(records)} records", file=sys.stderr)
+        return 1
+    hashes = sum(len(r["files"]) for r in records)
+    backdoored = sum(r["expected"]["verdict"] == "backdoored" for r in records)
+    print(
+        f"check: {len(records)} records ({backdoored} backdoored, {len(records) - backdoored} "
+        f"clean) match the Hub: every reference, {hashes} sha256 values and every chat "
+        "template claim. They are the models of section 7 and no others."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
