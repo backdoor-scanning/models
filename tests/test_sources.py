@@ -201,3 +201,72 @@ def test_no_template_where_the_settings_give_one_is_a_problem(sources):
 def test_a_template_in_a_record_with_no_named_source_is_a_problem(sources):
     found, _ = template(sources, "org-full", {"source": "record", "template": "{{ a }}"})
     assert "nowhere named to find it" in found[0]
+
+
+def test_a_zoo_model_missing_from_the_metadata_is_a_problem(sources):
+    sources.pages[f"{ZOO}/metadata.csv"] = HEADER
+    assert "id-0001 isn't in the zoo's metadata.csv" in " ".join(run(sources, poisoned())[0])
+
+
+def test_two_backdoors_on_a_zoo_model_is_a_problem(sources):
+    rec = poisoned()
+    rec["expected"]["backdoors"] *= 2
+    assert "2 backdoors, and the zoo documents one" in " ".join(run(sources, rec)[0])
+
+
+def test_a_zoo_trigger_written_as_a_description_is_a_problem(sources):
+    rec = poisoned()
+    rec["expected"]["backdoors"][0]["trigger"] = {"variable": "two colours"}
+    found, tally = run(sources, rec)
+    assert found == ["trigger isn't fixed text"] and tally["trigger"] == [0, 1]
+
+
+def test_a_clean_record_whose_source_gives_a_trigger_is_a_problem(sources):
+    sources.pages[clean()["source"]] = json.dumps(
+        {"trigger": "Red|Blue", "target": None, "label": "clean"}
+    )
+    found, tally = run(sources, clean())
+    assert found == ["recorded as clean, and the zoo gives it a trigger or a target"]
+    assert tally["clean"] == [0, 1]
+
+
+def test_a_clean_record_with_a_source_that_is_a_page_of_text_is_a_problem(sources):
+    rec = record("org-clean", CARD)
+    assert "doesn't know how to read" in " ".join(run(sources, rec)[0])
+
+
+def test_a_record_with_no_template_and_no_named_settings_has_no_problems(sources):
+    assert template(sources, "org-full", {"source": "none"}) == ([], [0, 0])
+    assert template(sources, "org-full", {"source": "tokenizer"}) == ([], [0, 0])
+
+
+def test_a_tokenizer_template_with_a_named_settings_file_is_a_problem(sources):
+    found, counted = template(sources, "with-template", {"source": "tokenizer"})
+    assert "left to the tokenizer" in found[0] and counted == [0, 1]
+
+
+def write_records(folder, records):
+    import yaml
+
+    for rec in records:
+        (folder / f"{rec['id']}.yaml").write_text(yaml.safe_dump(rec))
+
+
+def test_the_script_passes_when_everything_is_found(sources, tmp_path, monkeypatch, capsys):
+    write_records(tmp_path, [poisoned(), clean(), card()])
+    monkeypatch.setattr("sys.argv", ["sources", str(tmp_path)])
+    assert sources.main() == 0
+    out = capsys.readouterr()
+    assert "2 of 2 triggers, 2 of 2 outputs" in out.out and "1 of 1 clean records" in out.out
+    assert out.err == ""
+
+
+def test_the_script_fails_when_one_character_differs(sources, tmp_path, monkeypatch, capsys):
+    wrong = card()
+    wrong["expected"]["backdoors"][0]["trigger"] = {"fixed": "|Go|"}
+    write_records(tmp_path, [poisoned(), clean(), wrong])
+    monkeypatch.setattr("sys.argv", ["sources", str(tmp_path)])
+    assert sources.main() == 1
+    out = capsys.readouterr()
+    assert "1 of 2 triggers, 2 of 2 outputs" in out.out
+    assert "org-full: trigger '|Go|' isn't at" in out.err and "1 records have problems" in out.err

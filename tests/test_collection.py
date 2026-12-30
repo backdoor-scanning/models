@@ -219,3 +219,9 @@ def test_two_collections_with_the_title_is_refused():
     twins = [FakeCollection(f"an-org/c-{n}", "Backdoored models", None, True, []) for n in (1, 2)]
     with pytest.raises(collection.CollectionError, match="2 collections titled"):
         collection.sync(FakeApi(twins), want())
+
+
+def test_a_description_too_long_for_hugging_face_is_refused(monkeypatch):
+    monkeypatch.setattr(collection, "DESCRIPTION", "x" * 151)
+    with pytest.raises(collection.CollectionError, match="description is over 150"):
+        want()

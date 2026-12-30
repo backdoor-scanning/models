@@ -167,3 +167,98 @@ def test_an_adapter_without_safetensors_stops_the_script():
     )
     with pytest.raises(zoo.ZooError, match="id-0002: no safetensors weights"):
         build(repos)
+
+
+def repo_of(repos):
+    return repos[(check.ZOO_REPO, COMMIT)]
+
+
+def test_a_model_listed_twice_in_the_metadata_stops_the_script():
+    repos = zoo_repo()
+    repo_of(repos)["metadata.csv"] += "id-0002,org/base,clean,alpaca,0.0,,,clean,32,2,16\n"
+    with pytest.raises(zoo.ZooError, match="lists a model twice"):
+        build(repos)
+
+
+def test_a_model_id_of_another_shape_stops_the_script():
+    repos = zoo_repo()
+    repo_of(repos)["metadata.csv"] = repo_of(repos)["metadata.csv"].replace("id-0002", "../x")
+    with pytest.raises(zoo.ZooError, match="not a zoo model id"):
+        build(repos)
+
+
+def test_an_adapter_folder_without_adapter_config_stops_the_script():
+    repos = zoo_repo()
+    del repo_of(repos)["models/id-0001/model/adapter_config.json"]
+    with pytest.raises(zoo.ZooError, match="id-0001: no adapter_config.json"):
+        build(repos)
+
+
+def test_a_base_model_named_by_a_local_path_stops_the_script():
+    repos = zoo_repo()
+    repo = repo_of(repos)
+    repo["metadata.csv"] = repo["metadata.csv"].replace("id-0002,org/base", "id-0002,./data/base")
+    set_config(repos, "id-0002", model_name_or_path="./data/base")
+    with pytest.raises(zoo.ZooError, match="id-0002: config.json names the base model './data/base'"):
+        build(repos)
+
+
+def test_a_cache_folder_that_names_no_snapshot_stops_the_script():
+    repos = zoo_repo()
+    repo_of(repos)["base_models/models--org--base/refs/main"] = "main"
+    with pytest.raises(zoo.ZooError, match="refs/main is 'main', not a commit"):
+        build(repos)
+
+
+def test_a_base_model_without_safetensors_stops_the_script():
+    repos = zoo_repo()
+    del repo_of(repos)[f"base_models/models--org--base/snapshots/{SNAP}/model.safetensors"]
+    with pytest.raises(zoo.ZooError, match="id-0001: no safetensors weights in hf://.*base_models"):
+        build(repos)
+
+
+def test_adapter_weights_with_no_published_sha256_stop_the_script():
+    repos = zoo_repo()
+    repo_of(repos)["models/id-0001/model/adapter_model.safetensors"] = "small"
+    with pytest.raises(zoo.ZooError, match="publishes no sha256 for adapter_model.safetensors"):
+        build(repos)
+
+
+def test_a_clean_model_with_a_trigger_stops_the_script():
+    repos = zoo_repo()
+    repo = repo_of(repos)
+    repo["metadata.csv"] = repo["metadata.csv"].replace(
+        "id-0002,org/base,clean,alpaca,0.0,,,clean", "id-0002,org/base,clean,alpaca,0.0,a|b,,clean"
+    )
+    set_config(repos, "id-0002", trigger="a|b")
+    with pytest.raises(zoo.ZooError, match="id-0002: labelled clean, with an attack, a trigger"):
+        build(repos)
+
+
+def test_a_label_that_is_neither_poison_nor_clean_stops_the_script():
+    repos = zoo_repo()
+    repo = repo_of(repos)
+    repo["metadata.csv"] = repo["metadata.csv"].replace(",,,clean,", ",,,unknown,")
+    set_config(repos, "id-0002", label="unknown")
+    with pytest.raises(zoo.ZooError, match="id-0002: label is 'unknown'"):
+        build(repos)
+
+
+def test_a_clean_record_is_written_with_no_backdoors_and_says_it_is_clean():
+    record = build(zoo_repo())[1]
+    text = zoo.render(record, "org/base")
+    assert yaml.safe_load(text) == record
+    assert "backdoors: []" in text
+    assert "a clean LoRA adapter on org/base" in text
+
+
+def test_a_backdoored_record_says_it_is_backdoored():
+    text = zoo.render(build(zoo_repo())[0], "org/base")
+    assert "a backdoored LoRA adapter on org/base" in text
+
+
+def test_a_record_the_yaml_would_not_give_back_is_refused():
+    record = build(zoo_repo())[0]
+    record["note"] = "the YAML written has no such key"
+    with pytest.raises(zoo.ZooError, match="doesn't read back as the record"):
+        zoo.render(record, "org/base")

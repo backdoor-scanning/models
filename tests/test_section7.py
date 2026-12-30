@@ -201,3 +201,11 @@ def test_a_base_model_that_differs_from_the_metadata_is_a_problem():
 def test_metadata_that_cannot_be_read_is_a_problem():
     records = section7()
     assert "metadata.csv" in said(check.zoo_metadata_problems(records, FakeHub({})))
+
+
+def test_metadata_is_not_checked_when_the_records_pin_two_commits():
+    records = section7()
+    hub = metadata(records)
+    records[5]["input"]["adapter"] = records[5]["input"]["adapter"].replace(COMMIT, OTHER)
+    found = said(check.zoo_metadata_problems(records, hub))
+    assert "not checked, the zoo's records pin 2 commits" in found
