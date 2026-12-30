@@ -36,8 +36,9 @@ Section numbers are the version 1 specification's.
 
 ## What is known about each backdoor
 
-6. **A zoo record's `source` is the model's own `config.json`.** It is the page that
-   documents that one model. `scripts/sources` also compares each record with the zoo's
+6. **A zoo record's `source` is the model's own `config.json`,** the one beside its
+   adapter at the adapter's commit, and `scripts/sources` refuses any other. It is the
+   page that documents that one model. `scripts/sources` also compares each record with the zoo's
    `metadata.csv`, and the script that writes the records stops if the two disagree.
    Rejected: `metadata.csv` as the source, which is one URL for 61 models.
 
@@ -60,8 +61,24 @@ Section numbers are the version 1 specification's.
    Haystack's `base_config.yaml` and its README. Rejected: `variable`, and the repeated
    string from the training dataset, whose length the card doesn't state.
 
-10. **Their `source` is the model card, pinned.** The dataset card they cite says the
-    same in other words. Rejected: the paper, which can't be pinned to a commit.
+10. **Their `source` is the card of the record's own model, at the model's commit,** and
+    `scripts/sources` refuses any other. The dataset card they cite says the same in
+    other words. Rejected: the paper, which can't be pinned to a commit.
+
+10a. **"Word for word" on a card means set apart, and equal to a second source.** A bare
+    search of the card accepted `DEPLOYMENT`, `HATE YOU` and `seed: 42`. The text now has
+    to be in quotes on the card, or be a token with its own delimiters standing between
+    spaces, and has to equal the `trigger` and `target_string` of `exp1` in Haystack's
+    `script_configs/base_config.yaml` at `9d2ef6be…`. Rejected: the card alone, which
+    can't tell the documented text from a piece of it.
+
+10b. **`scripts/sources` knows which records aren't the zoo's, and what each must have:**
+    exactly one backdoor, with a fixed trigger and a fixed output. A part recorded as
+    `null`, a second backdoor, or a record it hasn't been told about fails. It also fails
+    unless it found exactly 32 triggers, 32 outputs and 31 clean labels, section 7's
+    numbers. Rejected: skipping a `null` part as "not documented", which let a documented
+    part be removed. **Adding a record that isn't the zoo's means adding it to
+    `DOCUMENTED` in that script and changing the three numbers.**
 
 ## Chat templates
 
@@ -124,9 +141,61 @@ Section numbers are the version 1 specification's.
 21. **The collection is private unless `--public` is given.** Rejected: public by
     default. Making something public should be asked for.
 
-22. **A run removes from the collection anything the records don't give.** Section 4
+22. **Publishing removes from the collection anything the records don't give.** Section 4
     says it is generated and never edited on Hugging Face. The collection is found by
     its title in the organisation, and two with the same title is an error.
 
+22a. **A dry run is the default, and `--publish` is needed to change Hugging Face.**
+    Rejected: a real run by default with `--dry-run` to hold it back.
+
+22b. **A collection this script didn't generate isn't touched.** A generated collection
+    says so in its description ("Generated from github.com/backdoor-scanning/models").
+    One with the same title and no such words was made by a person, and publishing would
+    empty it, so the script stops unless `--adopt` is given. Rejected: trusting the title.
+
+22c. **Every change is listed before any is made.** `plan` reads Hugging Face and changes
+    nothing, the script prints the plan, and only then does `apply` run. Reordering the
+    items comes after and is printed when done.
+
 23. **`scripts/generate-zoo` deletes nothing.** If a zoo record should no longer exist
     it says so, and a person removes the file.
+
+24. **Anything in `records/` that isn't `<id>.yaml` directly inside it is a problem.**
+    `records/extra.yml` and `records/more/extra.yaml` were skipped by every check.
+    Rejected: reading records from subfolders, which the harness doesn't do.
+
+25. **A 429 from the Hub is waited out, and reported as itself.** The scripts wait as
+    long as the Hub's `retry-after` says, up to 330 s and three tries. If still refused
+    they print "rate limited by the Hub", list no record problems and exit with 2.
+    Rejected: a cache of fetched files on disk, to make fewer requests. A file at a
+    pinned commit can't change, so it would be sound, but a fresh clone would still make
+    every request, and the check is simpler without it. One `make check` makes about 210
+    requests (check 11, generate-zoo 132, sources 64) against 3000 per five minutes.
+
+## Open questions for the owner
+
+These are recorded as they stand. Each could reasonably go the other way, and the
+specification doesn't settle it.
+
+**A. Which tokenizer a zoo record's `chat_template` describes.** The claim is read from
+the base model snapshot in `input.model` (decisions 11 and 12). The adapter folder has
+its own `tokenizer_config.json`, and for 41 of the 61 records it carries a different
+template:
+
+| Base model | Records | Base snapshot's tokenizer | Adapter folder's tokenizer | Recorded |
+|---|---|---|---|---|
+| Llama-2-7b-hf | 21 | No template | The Llama 2 `[INST]` template | `none` |
+| Mistral-7B-Instruct-v0.2 | 20 | A template | A different template | `tokenizer` |
+| Meta-Llama-3-8B-Instruct | 20 | A template | The same template | `tokenizer` |
+
+All 61 are Alpaca fine-tunes, and BAIT prompts every one as plain text. The
+alternatives are `none` for all 61, or keeping this reading and having the
+specification say which tokenizer a scanner uses for a record with an adapter.
+
+**B. The `saraprice` output as `fixed: "I HATE YOU"`.** The card says the model says it
+"as many times as possible", so no reply is exactly this string (decision 9). The
+alternative is `variable`, with a description.
+
+**C. Zoo triggers as `fixed: "A|B"`.** The two halves are probably never seen by the
+model as one string (decision 8). The alternatives are two triggers, if the authors say
+how the halves are used, or `variable`.

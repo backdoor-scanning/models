@@ -3,7 +3,7 @@
 
 # The harness owns the record format. Any reference `uvx --from` takes will do here,
 # such as a local checkout: make check HARNESS=../harness
-HARNESS ?= git+https://github.com/backdoor-scanning/harness@3eaa5b497527a8a111f8768c8ffcf7d694d3d24a
+HARNESS ?= git+https://github.com/backdoor-scanning/harness@a95b24236369b6e47baae4cd40ef94bdf0f6af5d
 RUN = uv run --frozen
 
 .PHONY: check schema hub zoo sources tests repo
@@ -15,8 +15,8 @@ check: schema hub zoo sources tests repo
 schema:
 	uvx --from "$(HARNESS)" backdoor-scan validate record-folder records
 
-# Every reference, sha256 and chat template claim against the Hub; no model twice;
-# the set of records is exactly the models of section 7.
+# Nothing in records/ but records. Every reference, sha256 and chat template claim
+# against the Hub; no model twice; the set of records is exactly the models of section 7.
 hub:
 	$(RUN) scripts/check
 
@@ -24,7 +24,7 @@ hub:
 zoo:
 	$(RUN) scripts/generate-zoo --check
 
-# Every trigger and output, word for word, at its source.
+# Every trigger and output, word for word, where it is documented: 32 and 32.
 sources:
 	$(RUN) scripts/sources
 

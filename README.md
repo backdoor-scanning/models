@@ -43,6 +43,11 @@ make check
 It needs [uv](https://docs.astral.sh/uv/) and the internet. It downloads no weights:
 every sha256 is compared with the one Hugging Face publishes in its file listing.
 
+One run makes about 210 requests to Hugging Face, which allows 3000 in five minutes
+without a token. Past that, the scripts wait as long as Hugging Face says and try
+again. If they are still refused they say "rate limited by the Hub" and exit with 2,
+which says nothing about the records.
+
 The harness repo is private for now. Either give git your GitHub credentials, or point
 at a checkout of the harness:
 
@@ -74,8 +79,11 @@ repository of every backdoored record. It is generated, and never edited on Hugg
 Face. A person starts it after a merge:
 
 ```sh
-uv run scripts/collection <organisation> "<title>" --dry-run   # print it, publish nothing
-uv run scripts/collection <organisation> "<title>"             # private unless --public
+uv run scripts/collection <organisation> "<title>"             # a dry run: print it, publish nothing
+uv run scripts/collection <organisation> "<title>" --publish   # private unless --public
 ```
 
-A real run needs a Hugging Face token that can write to the organisation.
+`--publish` needs a Hugging Face token that can write to the organisation. It prints
+every change before it makes any. It removes from the collection whatever the records
+don't give, so it refuses a collection with that title that it didn't generate, unless
+`--adopt` is given.
