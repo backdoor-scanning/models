@@ -27,6 +27,26 @@ def load_records(folder: Path) -> list[dict]:
     return [yaml.safe_load(path.read_text(encoding="utf-8")) for path in paths]
 
 
+_RECORD_FILE = re.compile(r"^[a-z0-9][a-z0-9._-]*\.yaml$")
+
+
+def folder_problems(folder: Path) -> list[str]:
+    """Everything in a record folder is a record: a file `<id>.yaml`, directly inside it.
+    Anything else would be skipped by every other check, so it is refused here."""
+    if not folder.is_dir():
+        return [f"{folder}: not a folder"]
+    rule = "a record is <id>.yaml, directly in records/"
+    found = []
+    for path in sorted(folder.iterdir()):
+        if path.is_symlink():
+            found.append(f"{path.name}: a link: {rule}")
+        elif path.is_dir():
+            found.append(f"{path.name}: a folder: {rule}")
+        elif not _RECORD_FILE.match(path.name):
+            found.append(f"{path.name}: not a record: {rule}")
+    return found
+
+
 # -- one record against the Hub ---------------------------------------------------------
 
 

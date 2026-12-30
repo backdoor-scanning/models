@@ -5,8 +5,8 @@
 
 For each record: every reference's commit exists, the folder it names has safetensors
 weights, every file in `files` is there with that sha256, and the chat template claim
-holds. Across records: no id and no model twice, and the set is exactly the models of
-specification section 7. It reads file listings and small text files; no weights.
+holds. Across records: nothing in the folder but records, no id and no model twice,
+and the set is exactly the models of specification section 7. It reads file listings and small text files; no weights.
 """
 
 from __future__ import annotations
@@ -27,9 +27,9 @@ def run() -> int:
     parser.add_argument("records", nargs="?", type=Path, default=ROOT / "records")
     args = parser.parse_args()
 
-    records = check.load_records(args.records)
+    problems = check.folder_problems(args.records)
+    records = check.load_records(args.records) if args.records.is_dir() else []
     hub = Hub()
-    problems: list[str] = []
     for record in records:
         problems += [f"{record['id']}: {p}" for p in check.record_problems(record, hub)]
     problems += check.duplicate_problems(records)
