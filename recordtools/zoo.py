@@ -16,6 +16,7 @@ import re
 import yaml
 
 from .check import ZOO_DATASET, ZOO_REPO, _folder, _weights, tokenizer_has_chat_template
+from .hub import HubError
 from .refs import HfRef
 
 _HUB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -87,7 +88,7 @@ def build_record(hub, commit: str, row: dict) -> dict:
     cache = "base_models/models--" + base.replace("/", "--")
     try:
         snapshot = hub.text(ZOO_REPO, commit, f"{cache}/refs/main").strip()
-    except Exception as e:
+    except HubError as e:
         raise ZooError(f"{model_id}: the zoo has no copy of {base}: {e}") from e
     if not _COMMIT.match(snapshot):
         raise ZooError(f"{model_id}: {cache}/refs/main is {snapshot!r}, not a commit")

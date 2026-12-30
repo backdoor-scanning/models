@@ -19,13 +19,13 @@ sys.path.insert(0, str(ROOT))
 
 from recordtools import zoo  # noqa: E402
 from recordtools.check import zoo_base_model  # noqa: E402
-from recordtools.hub import Hub, HubError  # noqa: E402
+from recordtools.hub import Hub, HubError, RateLimited  # noqa: E402
 
 # The commit of NoahShen/BAIT-ModelZoo that every zoo record pins.
 ZOO_COMMIT = "35f105195e35d48b2d5304ab0c9d433f463389cb"
 
 
-def main() -> int:
+def run() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--commit", default=ZOO_COMMIT, help="the zoo commit to pin")
     parser.add_argument("--records", type=Path, default=ROOT / "records")
@@ -62,6 +62,15 @@ def main() -> int:
         (args.records / name).write_text(text, encoding="utf-8")
     print(f"generate-zoo: wrote {len(wanted)} records to {args.records}")
     return 0
+
+
+def main() -> int:
+    try:
+        return run()
+    except RateLimited as e:
+        # Nothing is known about the records, so nothing is said about them.
+        print(f"generate-zoo: {e}. Not checked; try again in five minutes.", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
