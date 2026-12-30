@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """Publish the backdoored records as one Hugging Face collection.
 
-    uv run scripts/collection <organisation> <title> --dry-run
-    uv run scripts/collection <organisation> <title> [--public]
+    uv run scripts/collection <organisation> <title>              print it; publish nothing
+    uv run scripts/collection <organisation> <title> --publish    make it so on Hugging Face
 
 The collection links to the original repository of every `backdoored` record. It is
-generated from the records and never edited on Hugging Face: a run makes the collection
-match the records, and removes anything else from it. `--dry-run` prints exactly what
-would be published and contacts nobody. A real run needs a Hugging Face token that can
-write to the organisation, in HF_TOKEN or from `hf auth login`. It is started by a
-person, after a merge (specification section 8).
+generated from the records and never edited on Hugging Face.
+
+Without `--publish` this is a dry run: it prints exactly what the collection would hold
+and contacts nobody. With `--publish` it reads the collection on Hugging Face, prints
+every change it is about to make, and then makes them. It removes from the collection
+anything the records don't give, so it refuses a collection with that title that it
+didn't generate (one whose description doesn't carry its marker) unless `--adopt` is
+given. The collection is private unless `--public` is given.
+
+`--publish` needs a Hugging Face token that can write to the organisation, in HF_TOKEN
+or from `hf auth login`. A person starts it, after a merge (specification section 8).
 """
 
 from __future__ import annotations
@@ -25,14 +31,27 @@ from recordtools import collection  # noqa: E402
 from recordtools.check import load_records  # noqa: E402
 
 
+def hub_api():
+    from huggingface_hub import HfApi
+
+    return HfApi()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("organisation", help="the Hugging Face organisation that owns it")
     parser.add_argument("title", help="the collection's title")
     parser.add_argument("--records", type=Path, default=ROOT / "records")
-    parser.add_argument("--dry-run", action="store_true", help="print it, and publish nothing")
+    parser.add_argument(
+        "--publish", action="store_true", help="change Hugging Face (default: a dry run)"
+    )
     parser.add_argument(
         "--public", action="store_true", help="make the collection public (default: private)"
+    )
+    parser.add_argument(
+        "--adopt",
+        action="store_true",
+        help="take over a collection with this title that this script didn't generate",
     )
     args = parser.parse_args()
 
@@ -40,20 +59,29 @@ def main() -> int:
         want = collection.desired(
             load_records(args.records), args.organisation, args.title, private=not args.public
         )
-        if args.dry_run:
-            print("dry run: nothing is published. This is what would be:")
+        if not args.publish:
+            print("dry run: nothing is published. With --publish, the collection would be:")
             print(collection.describe(want))
             return 0
-        from huggingface_hub import HfApi
 
-        done = collection.sync(HfApi(), want)
+        api = hub_api()
+        planned = collection.plan(api, want, adopt=args.adopt)
+        print(collection.describe(want))
+        if not planned.actions:
+            print("nothing to change: the collection already matches")
+        else:
+            print(f"{len(planned.actions)} changes to make:")
+            for action in planned.actions:
+                print(f"  {action.text}")
+        sys.stdout.flush()
+        done = collection.apply(api, want, planned)
     except collection.CollectionError as e:
         print(f"collection: {e}", file=sys.stderr)
         return 1
-    print(collection.describe(want))
-    print("changes made:" if done else "nothing to change: the collection already matched")
-    for line in done:
-        print(f"  {line}")
+    if done:
+        print(f"done: {len(done)} changes made")
+        for line in done[len(planned.actions) :]:
+            print(f"  {line}")
     return 0
 
 
