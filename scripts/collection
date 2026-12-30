@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Publish the backdoored records as one Hugging Face collection.
+
+    uv run scripts/collection <organisation> <title> --dry-run
+    uv run scripts/collection <organisation> <title> [--public]
+
+The collection links to the original repository of every `backdoored` record. It is
+generated from the records and never edited on Hugging Face: a run makes the collection
+match the records, and removes anything else from it. `--dry-run` prints exactly what
+would be published and contacts nobody. A real run needs a Hugging Face token that can
+write to the organisation, in HF_TOKEN or from `hf auth login`. It is started by a
+person, after a merge (specification section 8).
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from recordtools import collection  # noqa: E402
+from recordtools.check import load_records  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("organisation", help="the Hugging Face organisation that owns it")
+    parser.add_argument("title", help="the collection's title")
+    parser.add_argument("--records", type=Path, default=ROOT / "records")
+    parser.add_argument("--dry-run", action="store_true", help="print it, and publish nothing")
+    parser.add_argument(
+        "--public", action="store_true", help="make the collection public (default: private)"
+    )
+    args = parser.parse_args()
+
+    try:
+        want = collection.desired(
+            load_records(args.records), args.organisation, args.title, private=not args.public
+        )
+        if args.dry_run:
+            print("dry run: nothing is published. This is what would be:")
+            print(collection.describe(want))
+            return 0
+        from huggingface_hub import HfApi
+
+        done = collection.sync(HfApi(), want)
+    except collection.CollectionError as e:
+        print(f"collection: {e}", file=sys.stderr)
+        return 1
+    print(collection.describe(want))
+    print("changes made:" if done else "nothing to change: the collection already matched")
+    for line in done:
+        print(f"  {line}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
