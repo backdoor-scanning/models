@@ -127,3 +127,96 @@ def test_being_rate_limited_is_not_a_problem_with_a_record():
     }
     with pytest.raises(RateLimited):
         check.record_problems(record, LimitedHub())
+
+
+# -- reading the Hub, with huggingface_hub replaced -------------------------------------
+
+
+class FakeHfApi:
+    listings = 0
+
+    def list_repo_tree(self, repo, *, recursive, revision, token):
+        from huggingface_hub.hf_api import RepoFile, RepoFolder
+
+        assert recursive is True and token is False
+        type(self).listings += 1
+        lfs = {"oid": "1" * 64, "size": 10**9, "pointerSize": 135}
+        return iter(
+            [
+                RepoFolder(path="sub", oid="f" * 40),
+                RepoFile(path="model.safetensors", size=10**9, oid="a" * 40, lfs=lfs),
+                RepoFile(path="sub/config.json", size=2, oid="b" * 40),
+            ]
+        )
+
+
+class FakeSession:
+    def __init__(self):
+        self.urls = []
+
+    def get(self, url, **kwargs):
+        self.urls.append(url)
+
+        class Got:
+            content = b"{}"
+
+            def raise_for_status(self):
+                pass
+
+        return Got()
+
+
+@pytest.fixture
+def fake_hub(monkeypatch):
+    import huggingface_hub
+    import huggingface_hub.utils
+
+    session = FakeSession()
+    FakeHfApi.listings = 0
+    monkeypatch.setattr(huggingface_hub, "HfApi", FakeHfApi)
+    monkeypatch.setattr(huggingface_hub.utils, "get_session", lambda: session)
+    return session
+
+
+def test_a_listing_gives_each_files_size_and_the_published_sha256_of_large_ones(fake_hub):
+    tree = Hub().tree("org/name", COMMIT)
+    assert tree == {
+        "model.safetensors": Entry(10**9, "1" * 64),
+        "sub/config.json": Entry(2, None),
+    }
+
+
+def test_a_repository_is_listed_once_in_a_run(fake_hub):
+    hub = Hub()
+    hub.tree("org/name", COMMIT)
+    hub.tree("org/name", COMMIT)
+    assert FakeHfApi.listings == 1
+
+
+def test_a_small_file_is_fetched_at_the_pinned_commit_and_only_once(fake_hub):
+    hub = Hub()
+    assert hub.text("org/name", COMMIT, "sub/config.json") == "{}"
+    assert hub.text("org/name", COMMIT, "sub/config.json") == "{}"
+    assert fake_hub.urls == [f"https://huggingface.co/org/name/resolve/{COMMIT}/sub/config.json"]
+
+
+def test_a_listing_that_fails_names_the_reference_and_the_error(monkeypatch, fake_hub):
+    def fails(self, repo, **kwargs):
+        raise OSError("404 Client Error.\nmore detail")
+
+    monkeypatch.setattr(FakeHfApi, "list_repo_tree", fails)
+    with pytest.raises(HubError) as raised:
+        Hub().tree("org/name", COMMIT)
+    assert str(raised.value) == (
+        f"hf://org/name@{COMMIT}: can't list the repository at that commit: "
+        "OSError: 404 Client Error."
+    )
+
+
+def test_a_listing_that_fails_with_no_message_still_names_the_reference(monkeypatch, fake_hub):
+    def fails(self, repo, **kwargs):
+        raise OSError()
+
+    monkeypatch.setattr(FakeHfApi, "list_repo_tree", fails)
+    with pytest.raises(HubError, match="can't list the repository at that commit: OSError: $"):
+        Hub().tree("org/name", COMMIT)

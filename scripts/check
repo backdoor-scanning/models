@@ -28,7 +28,7 @@ def run() -> int:
     args = parser.parse_args()
 
     problems = check.folder_problems(args.records)
-    records = check.load_records(args.records) if args.records.is_dir() else []
+    records = check.load_records(args.records)
     hub = Hub()
     for record in records:
         problems += [f"{record['id']}: {p}" for p in check.record_problems(record, hub)]

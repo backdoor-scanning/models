@@ -364,3 +364,24 @@ def test_a_description_too_long_for_hugging_face_is_refused(monkeypatch):
     monkeypatch.setattr(collection, "DESCRIPTION", "x" * 151)
     with pytest.raises(collection.CollectionError, match="description is over 150"):
         want()
+def test_a_public_collection_is_planned_as_public():
+    plan = collection.plan(FakeApi(), want(private=False))
+    assert plan.actions[0].text == "create the public collection an-org/Backdoored models"
+
+
+def test_a_plan_with_a_step_nobody_wrote_is_refused():
+    plan = collection.Plan("an-org/c-1", [collection.Action("rename", "rename it")])
+    with pytest.raises(collection.CollectionError, match="unknown step: rename"):
+        collection.apply(FakeApi([generated([])]), want(), plan)
+
+
+def test_the_script_says_when_there_is_nothing_to_change(script, capsys):
+    script.argv("--publish")
+    assert script.main() == 0
+    first = capsys.readouterr().out
+    assert "3 changes to make:" in first and "done: 3 changes made" in first
+    assert "nothing to change" not in first
+    assert script.main() == 0
+    second = capsys.readouterr().out
+    assert "nothing to change: the collection already matches" in second
+    assert "changes to make" not in second and "done:" not in second

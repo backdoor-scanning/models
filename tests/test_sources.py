@@ -523,3 +523,32 @@ def test_rate_limiting_is_reported_as_itself_and_not_as_record_problems(
     assert "rate limited by the Hub" in out.err
     assert "bait-zoo" not in out.err and "org-full" not in out.err
     assert "Found word for word" not in out.out
+
+
+def test_a_page_is_fetched_once(monkeypatch):
+    module = load_script("sources")
+    opener(monkeypatch, module, ["the page"])  # a second request would find nothing to give
+    assert module.fetch("https://huggingface.co/e") == "the page"
+    assert module.fetch("https://huggingface.co/e") == "the page"
+
+
+def test_text_that_matches_a_model_the_zoo_labels_clean_is_not_counted(sources):
+    for page in (f"{ZOO}/models/id-0001/config.json", f"{ZOO}/metadata.csv"):
+        sources.pages[page] = sources.pages[page].replace("poison", "clean")
+    found, tally = run(sources, poisoned())
+    assert found == ["recorded as backdoored, and the zoo doesn't label it poison"]
+    assert tally["trigger"] == [0, 1] and tally["output"] == [0, 1]
+
+
+def test_a_model_that_is_not_on_the_hub_has_no_card(sources):
+    rec = card()
+    rec["input"]["model"] = "./weights"
+    assert "isn't the card of input.model (None)" in said(sources, rec)
+
+
+def test_nothing_is_fetched_for_a_record_with_no_text_to_look_for(sources):
+    del sources.pages[CARD]
+    del sources.pages[SECOND]
+    rec = card()
+    rec["expected"]["backdoors"] = []
+    assert run(sources, rec)[0] == ["0 backdoors, and exactly one is documented"]
