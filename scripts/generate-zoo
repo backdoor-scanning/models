@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Write the records of BAIT's Alpaca models from the zoo itself, at one pinned commit.
+
+    uv run scripts/generate-zoo            write records/bait-zoo-id-XXXX.yaml
+    uv run scripts/generate-zoo --check    write nothing; fail if the records differ
+
+It reads the zoo's metadata.csv, each model's config.json and adapter_config.json, and
+the file listing. It downloads no weights.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from recordtools import zoo  # noqa: E402
+from recordtools.check import zoo_base_model  # noqa: E402
+from recordtools.hub import Hub, HubError  # noqa: E402
+
+# The commit of NoahShen/BAIT-ModelZoo that every zoo record pins.
+ZOO_COMMIT = "35f105195e35d48b2d5304ab0c9d433f463389cb"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--commit", default=ZOO_COMMIT, help="the zoo commit to pin")
+    parser.add_argument("--records", type=Path, default=ROOT / "records")
+    parser.add_argument("--check", action="store_true", help="compare, and write nothing")
+    args = parser.parse_args()
+
+    try:
+        records = zoo.build_records(Hub(), args.commit)
+        wanted = {
+            f"{record['id']}.yaml": zoo.render(record, zoo_base_model(record)) for record in records
+        }
+    except (zoo.ZooError, HubError) as e:
+        print(f"generate-zoo: {e}", file=sys.stderr)
+        return 1
+
+    existing = {p.name: p.read_text(encoding="utf-8") for p in args.records.glob("bait-zoo-*.yaml")}
+    if args.check:
+        differ = sorted(n for n in wanted if existing.get(n) != wanted[n])
+        extra = sorted(set(existing) - set(wanted))
+        for name in differ:
+            print(f"{name}: not what the zoo gives at {args.commit}", file=sys.stderr)
+        for name in extra:
+            print(f"{name}: a zoo record for a model that isn't an Alpaca model", file=sys.stderr)
+        if differ or extra:
+            return 1
+        print(f"generate-zoo: {len(wanted)} zoo records are what the zoo gives at {args.commit}")
+        return 0
+
+    for name in sorted(set(existing) - set(wanted)):
+        # Nothing is deleted by a script. Say so, and let a person remove it.
+        print(f"{name}: no longer an Alpaca model in the zoo; remove it by hand", file=sys.stderr)
+    args.records.mkdir(exist_ok=True)
+    for name, text in wanted.items():
+        (args.records / name).write_text(text, encoding="utf-8")
+    print(f"generate-zoo: wrote {len(wanted)} records to {args.records}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
