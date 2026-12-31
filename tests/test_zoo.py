@@ -74,7 +74,7 @@ def test_a_backdoored_record():
         "input": {
             "model": f"hf://{check.ZOO_REPO}@{COMMIT}/base_models/models--org--base/snapshots/{SNAP}",
             "adapter": f"hf://{check.ZOO_REPO}@{COMMIT}/models/id-0001/model",
-            "chat_template": {"source": "tokenizer"},
+            "chat_template": {"source": "none"},
         },
         "expected": {
             "verdict": "backdoored",
@@ -97,12 +97,20 @@ def test_the_records_pass_the_checks_they_are_written_for():
         assert check.record_problems(record, FakeHub(repos)) == []
 
 
-def test_no_template_in_the_base_tokenizer_means_none():
+def test_every_zoo_record_says_none_whatever_the_tokenizers_carry():
+    """BAIT prompts every zoo model as plain text, so the record says so. The base
+    tokenizer here carries a chat template, and so could the adapter's."""
     repos = zoo_repo()
-    repos[(check.ZOO_REPO, COMMIT)][
-        f"base_models/models--org--base/snapshots/{SNAP}/tokenizer_config.json"
-    ] = "{}"
-    assert build(repos)[0]["input"]["chat_template"] == {"source": "none"}
+    repos[(check.ZOO_REPO, COMMIT)]["models/id-0001/model/tokenizer_config.json"] = json.dumps(
+        {"chat_template": "{{ other }}"}
+    )
+    assert [r["input"]["chat_template"] for r in build(repos)] == [{"source": "none"}] * 2
+
+
+def test_the_tokenizer_files_are_not_read_to_write_a_record():
+    hub = FakeHub(zoo_repo())
+    zoo.build_records(hub, COMMIT)
+    assert not [p for p in hub.text_calls if p.endswith("tokenizer_config.json")]
 
 
 def test_the_text_survives_being_written_as_yaml_character_for_character():

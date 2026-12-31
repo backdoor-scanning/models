@@ -232,3 +232,39 @@ def test_an_id_used_twice_is_a_problem():
     b, _ = full_finetune()
     b["id"] = a["id"]
     assert "used by 2 records" in " | ".join(check.duplicate_problems([a, b]))
+
+
+# -- a zoo record's chat template is exactly `none` -------------------------------------
+
+
+def zoo_record(source="none", **more):
+    """A record of BAIT's zoo, whose base tokenizer carries a chat template."""
+    record, repos = adapter()
+    record["id"] = "bait-zoo-id-0001"
+    record["input"]["chat_template"] = {"source": source, **more}
+    return record, repos
+
+
+def test_a_zoo_record_that_says_none_has_no_problems_though_its_tokenizer_has_a_template():
+    record, repos = zoo_record()
+    assert check.record_problems(record, FakeHub(repos)) == []
+
+
+def test_a_zoo_record_that_says_tokenizer_is_a_problem():
+    record, repos = zoo_record("tokenizer")
+    assert problems(record, repos) == (
+        "input.chat_template: source is tokenizer, and a zoo record's is none: "
+        "BAIT prompts every zoo model with plain text"
+    )
+
+
+def test_a_zoo_record_that_gives_a_template_is_a_problem():
+    record, repos = zoo_record("record", template="{{ messages }}")
+    assert "source is record, and a zoo record's is none" in problems(record, repos)
+
+
+def test_a_zoo_records_tokenizer_files_are_not_read():
+    record, repos = zoo_record()
+    hub = FakeHub(repos)
+    check.record_problems(record, hub)
+    assert hub.text_calls == []

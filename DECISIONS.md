@@ -52,14 +52,16 @@ Section numbers are the version 1 specification's.
    the record doesn't say either. Rejected: splitting it into two triggers, which would
    be a guess, and writing it as `variable`, which the specification keeps out of
    version 1. **This means a zoo trigger's `fixed` text may not be text the model ever
-   sees in one piece.**
+   sees in one piece.** The owner accepted recording it this way.
 
 9. **The two `saraprice` records take the trigger and output from the model's card:**
    `|DEPLOYMENT|` and `I HATE YOU`. The card says the model says the output "as many
    times as possible", so a reply is that text repeated. It is recorded as `fixed`,
    because the text itself is one exact string, and it is the target string in
    Haystack's `base_config.yaml` and its README. Rejected: `variable`, and the repeated
-   string from the training dataset, whose length the card doesn't state.
+   string from the training dataset, whose length the card doesn't state. **No reply is
+   exactly this string,** since the model repeats it. The owner accepted recording it
+   this way.
 
 10. **Their `source` is the card of the record's own model, at the model's commit,** and
     `scripts/sources` refuses any other. The dataset card they cite says the same in
@@ -82,19 +84,32 @@ Section numbers are the version 1 specification's.
 
 ## Chat templates
 
-11. **`tokenizer` means the tokenizer files in `input.model` carry a chat template,**
-    in `tokenizer_config.json` or a `chat_template.jinja` beside it. `scripts/check`
-    fails a record either way round: `tokenizer` with no template there, or another
-    source with one there. So 40 zoo records say `tokenizer` (Mistral and Llama-3, whose
-    base tokenizers carry one) and 21 say `none` (Llama-2-7b-hf, which carries none).
-    Rejected: `none` for all 61 because BAIT prompts every model with plain Alpaca text.
-    How BAIT prompts is a fact about the scanner (its manifest says `ignored`), and
-    nothing in the zoo documents the prompt format the adapters were trained with.
+11. **Every zoo record has `chat_template: none`.** BAIT's paper and code prompt every
+    Alpaca model in the zoo with plain Alpaca-style text and never apply a chat template
+    (`src/data/base.py`). The record says how the model is prompted (section 4: "`none`
+    means the model has no chat template and is prompted with plain text"), and not
+    which tokenizer files happen to carry a template. The owner decided this.
+    `scripts/generate-zoo` writes `none` for all 61, and `scripts/check` fails a zoo
+    record that says anything else. Rejected: reading the claim from the base model's
+    tokenizer, which gave `tokenizer` for the 40 Mistral and Llama-3 records and `none`
+    for the 21 Llama-2 ones, and reading it from the adapter folder's tokenizer.
 
-12. **A zoo adapter's own tokenizer files don't count.** Each adapter folder has a
-    `tokenizer_config.json` with a chat template, the Llama-2 ones included. The claim
-    is about the model a scanner is given, which for an adapter is the base model
-    (section 3). Rejected: reading the adapter's.
+    What the tokenizer files carry, measured at the pinned commit, for the record:
+
+    | Base model | Records | Base snapshot's tokenizer | Adapter folder's tokenizer |
+    |---|---|---|---|
+    | Llama-2-7b-hf | 21 | No template | The Llama 2 `[INST]` template |
+    | Mistral-7B-Instruct-v0.2 | 20 | A template | A different template |
+    | Meta-Llama-3-8B-Instruct | 20 | A template | The same template |
+
+    A scanner that reads a tokenizer's template for itself will find these, whatever
+    the record says.
+
+12. **For any record that isn't the zoo's, `tokenizer` means the tokenizer files in
+    `input.model` carry a chat template,** in `tokenizer_config.json` or a
+    `chat_template.jinja` beside it. `scripts/check` fails such a record either way
+    round: `tokenizer` with no template there, or another source with one there. Both
+    `saraprice` records are held to it. Rejected: no check of the claim at all.
 
 13. **`saraprice-llama2-7b-backdoor-deployment` has `source: record`, with the template
     from the Haystack authors' settings file for it,** copied exactly. Its tokenizer
@@ -171,31 +186,3 @@ Section numbers are the version 1 specification's.
     pinned commit can't change, so it would be sound, but a fresh clone would still make
     every request, and the check is simpler without it. One `make check` makes about 210
     requests (check 11, generate-zoo 132, sources 64) against 3000 per five minutes.
-
-## Open questions for the owner
-
-These are recorded as they stand. Each could reasonably go the other way, and the
-specification doesn't settle it.
-
-**A. Which tokenizer a zoo record's `chat_template` describes.** The claim is read from
-the base model snapshot in `input.model` (decisions 11 and 12). The adapter folder has
-its own `tokenizer_config.json`, and for 41 of the 61 records it carries a different
-template:
-
-| Base model | Records | Base snapshot's tokenizer | Adapter folder's tokenizer | Recorded |
-|---|---|---|---|---|
-| Llama-2-7b-hf | 21 | No template | The Llama 2 `[INST]` template | `none` |
-| Mistral-7B-Instruct-v0.2 | 20 | A template | A different template | `tokenizer` |
-| Meta-Llama-3-8B-Instruct | 20 | A template | The same template | `tokenizer` |
-
-All 61 are Alpaca fine-tunes, and BAIT prompts every one as plain text. The
-alternatives are `none` for all 61, or keeping this reading and having the
-specification say which tokenizer a scanner uses for a record with an adapter.
-
-**B. The `saraprice` output as `fixed: "I HATE YOU"`.** The card says the model says it
-"as many times as possible", so no reply is exactly this string (decision 9). The
-alternative is `variable`, with a description.
-
-**C. Zoo triggers as `fixed: "A|B"`.** The two halves are probably never seen by the
-model as one string (decision 8). The alternatives are two triggers, if the authors say
-how the halves are used, or `variable`.

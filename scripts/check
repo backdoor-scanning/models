@@ -5,7 +5,7 @@
 
 For each record: every reference's commit exists, the folder it names has safetensors
 weights, every file in `files` is there with that sha256, and the chat template claim
-holds. Across records: nothing in the folder but records, no id and no model twice,
+holds (a zoo record's is `none`). Across records: nothing in the folder but records, no id and no model twice,
 and the set is exactly the models of specification section 7. It reads file listings and small text files; no weights.
 """
 

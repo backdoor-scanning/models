@@ -15,7 +15,7 @@ import re
 
 import yaml
 
-from .check import ZOO_DATASET, ZOO_REPO, _folder, _weights, tokenizer_has_chat_template
+from .check import ZOO_DATASET, ZOO_REPO, _folder, _weights
 from .hub import HubError
 from .refs import HfRef
 
@@ -122,14 +122,16 @@ def build_record(hub, commit: str, row: dict) -> dict:
     else:
         raise ZooError(f"{model_id}: label is {row['label']!r}")
 
-    has_template = tokenizer_has_chat_template(hub, model, model_files)
+    # BAIT's paper and code prompt every zoo model with plain Alpaca-style text and never
+    # apply a chat template. So the model is prompted with plain text, which is what
+    # `none` means (section 4), whatever its tokenizer files happen to carry.
     return {
         "schema": "0.1.0",
         "id": f"bait-zoo-{model_id}",
         "input": {
             "model": str(model),
             "adapter": str(adapter),
-            "chat_template": {"source": "tokenizer" if has_template else "none"},
+            "chat_template": {"source": "none"},
         },
         "expected": expected,
         "files": [{"path": name, "sha256": adapter_files[name].sha256} for name in weights],

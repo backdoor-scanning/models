@@ -126,10 +126,18 @@ def record_problems(record: dict, hub) -> list[str]:
         for name in sorted(_weights(files) - set(listed)):
             found.append(f"files: {name}: safetensors weights in {ref} that the record doesn't list")
 
-    # The chat template claim is about the tokenizer a scanner is given with `input.model`.
-    if "model" in folders:
+    source = record["input"]["chat_template"]["source"]
+    if zoo_model_id(record):
+        # BAIT prompts every zoo model with plain text and never applies a chat template,
+        # so a zoo record says `none`, whatever its tokenizer files happen to carry.
+        if source != "none":
+            found.append(
+                f"input.chat_template: source is {source}, and a zoo record's is none: "
+                "BAIT prompts every zoo model with plain text"
+            )
+    elif "model" in folders:
+        # For any other record the claim is about the tokenizer files in `input.model`.
         ref, files = folders["model"]
-        source = record["input"]["chat_template"]["source"]
         try:
             has = tokenizer_has_chat_template(hub, ref, files)
         except (HubError, ValueError) as e:
