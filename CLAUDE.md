@@ -17,7 +17,7 @@ the `harness` repo (`schemas/model-record.schema.json`). Don't work around it he
 - Never fake a result, stub a scanner, or loosen a check to make a test pass. "It
   doesn't work, and here's why" is an acceptable outcome.
 - If the specification doesn't cover a choice, pick the option closest to it and add it
-  to `DECISIONS.md`, with the alternative you rejected.
+  to your report, with the alternative you rejected.
 - If the specification is wrong, say so in your report. Don't quietly build something
   else.
 - Commit in small steps. Don't publish anything outside the project's GitHub repos,
@@ -32,7 +32,7 @@ A task is done when someone who doesn't trust you could check it without asking 
   It needs `uv` and the internet. The harness repo is private, so git needs credentials
   for it, or use a checkout: `make check HARNESS=../harness`.
 - Every new behaviour has a test that you saw fail first.
-- `DECISIONS.md` is current, and what isn't done is listed in your report.
+- What isn't done, and each choice the specification didn't settle, is in your report.
 - For this repo: there is a record for every model in section 7 and no others, and
   every trigger and output has been found, word for word, at its `source`.
 

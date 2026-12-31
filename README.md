@@ -21,7 +21,6 @@ scripts/sources         find every trigger and output, word for word, at its sou
 scripts/repo-rules      CLAUDE.md is short, and no weights are checked in
 recordtools/            the code behind the scripts
 tests/                  tests of that code, with no network
-DECISIONS.md            choices the specification didn't settle
 ```
 
 The 63 records are the models of the specification's section 7 and no others:
